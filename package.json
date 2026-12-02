@@ -61,5 +61,8 @@
       "createStartMenuShortcut": true,
       "shortcutName": "OBS Live Helper"
     }
+  },
+  "overrides": {
+    "cross-spawn": "7.1.0"
   }
 }
