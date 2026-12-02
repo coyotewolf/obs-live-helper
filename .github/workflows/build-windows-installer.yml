@@ -18,12 +18,48 @@ jobs:
           node-version: '22'
           cache: 'npm'
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
+      - name: Verify cross-spawn dependency
+        run: npm ls cross-spawn --all
       - name: Build installer
-        run: npm run dist
+        run: npm run dist -- --publish never
+      - name: Verify packaged dependency and dashboard startup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $unpacked = Join-Path (Resolve-Path 'dist') 'win-unpacked'
+          $package = Join-Path $unpacked 'resources/app/node_modules/cross-spawn/package.json'
+          $version = (Get-Content -LiteralPath $package -Raw | ConvertFrom-Json).version
+          if ($version -ne '7.1.0') { throw "Unexpected packaged cross-spawn: $version" }
+          $profile = Join-Path $env:RUNNER_TEMP "obs-live-helper-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+          $listener.Start()
+          try { $env:PORT = [string]$listener.LocalEndpoint.Port } finally { $listener.Stop() }
+          $env:ENABLE_PUBLIC_TUNNEL = 'false'
+          $app = Start-Process -FilePath (Join-Path $unpacked 'OBS Live Helper.exe') -ArgumentList "--user-data-dir=`"$profile`"" -WindowStyle Hidden -PassThru
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 30; $i++) {
+              $app.Refresh()
+              if ($app.HasExited) { throw "Packaged app exited before dashboard startup ($($app.ExitCode))" }
+              try {
+                $response = Invoke-WebRequest -Uri "http://127.0.0.1:$env:PORT/html/dashboard.html" -TimeoutSec 2
+                if ($response.StatusCode -eq 200 -and $response.Content -match '<html') {
+                  $ready = $true
+                  break
+                }
+              } catch {}
+              Start-Sleep -Seconds 1
+            }
+            if (-not $ready) { throw 'Packaged app did not serve its dashboard' }
+          } finally {
+            $app.Refresh()
+            if (-not $app.HasExited) { taskkill.exe /PID $app.Id /T /F | Out-Null }
+          }
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
           name: OBS-Live-Helper-Windows-Installer
           path: dist/*.exe
           if-no-files-found: error
+
