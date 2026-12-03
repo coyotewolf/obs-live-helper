@@ -1,6 +1,6 @@
 {
   "name": "obs-live-helper",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "OBS Live Helper",
   "author": "OBS Live Helper",
   "main": "electron-main.js",
@@ -61,5 +61,11 @@
       "createStartMenuShortcut": true,
       "shortcutName": "OBS Live Helper"
     }
+  },
+  "overrides": {
+    "app-builder-lib": {
+      "tar": "8.1.0"
+    },
+    "cross-spawn": "7.1.0"
   }
 }
