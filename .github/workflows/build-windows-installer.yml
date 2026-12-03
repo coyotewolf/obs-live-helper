@@ -1,9 +1,14 @@
 name: Build Windows Installer
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
   push:
+    branches: [release/windows-security-0.1.2-stable]
     tags:
       - 'v*'
+permissions:
+  contents: read
 jobs:
   build-windows:
     runs-on: windows-latest
@@ -14,11 +19,42 @@ jobs:
           node-version: '22'
           cache: 'npm'
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
+      - name: Verify build-only archive dependency
+        shell: pwsh
+        run: |
+          @'
+          const assert=require('node:assert/strict');
+          const fs=require('node:fs/promises');
+          const os=require('node:os');
+          const path=require('node:path');
+          const {createRequire}=require('node:module');
+          async function main(){
+           const requireBuilder=createRequire(require.resolve('app-builder-lib/package.json'));
+           const tar=requireBuilder('tar');
+           const expected=require('./package.json').overrides['app-builder-lib'].tar;
+           assert.equal(requireBuilder('tar/package.json').version,expected);
+           const dir=await fs.mkdtemp(path.join(os.tmpdir(),'obs-archive-'));
+           try{
+            const src=path.join(dir,'source'), dst=path.join(dir,'output'), file=path.join(dir,'app.tar');
+            await fs.mkdir(src); await fs.mkdir(dst); await fs.writeFile(path.join(src,'fixture.txt'),'OBS archive integrity\n');
+            await tar.create({file,cwd:src,portable:true,prefix:'OBS Live Helper'},['.']);
+            await tar.extract({file,cwd:dst,strict:true});
+            assert.equal(await fs.readFile(path.join(dst,'OBS Live Helper','fixture.txt'),'utf8'),'OBS archive integrity\n');
+           }finally{await fs.rm(dir,{recursive:true,force:true});}
+          }
+          main().then(()=>console.log('Scoped tar version and normal builder-style round-trip passed.')).catch(e=>{console.error(e);process.exitCode=1});
+          '@ | node --input-type=commonjs
+          if ($LASTEXITCODE -ne 0) { throw 'Archive dependency smoke test failed' }
       - name: Build installer
-        run: npm run dist
+        run: npm run dist -- --publish never
+      - name: Verify installed upgrade from the 0.1.1 release
+        shell: pwsh
+        run: ./.github/scripts/test-windows-upgrade.ps1
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
           name: OBS-Live-Helper-Windows-Installer
           path: dist/*.exe
+          if-no-files-found: error
+
