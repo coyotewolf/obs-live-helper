@@ -61,5 +61,10 @@
       "createStartMenuShortcut": true,
       "shortcutName": "OBS Live Helper"
     }
+  },
+  "overrides": {
+    "app-builder-lib": {
+      "tar": "8.1.0"
+    }
   }
 }
