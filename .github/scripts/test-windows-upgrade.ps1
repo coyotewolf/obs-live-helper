@@ -7,22 +7,26 @@ function Assert-Equal($actual, $expected, [string]$message) {
 }
 
 function Invoke-Installer([string]$path) {
-  $process = Start-Process -FilePath $path -ArgumentList '/S' -Wait -PassThru
+  $process = Start-Process -FilePath $path -ArgumentList @('/S', '/currentuser') -Wait -PassThru
   Assert-Equal $process.ExitCode 0 "Installer failed: $path"
 }
 
 function Get-AppRegistration {
   $roots = @(
     'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+    'HKCU:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall',
     'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
     'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
   )
   $entries = @(foreach ($root in $roots) {
     if (Test-Path $root) {
       Get-ChildItem -LiteralPath $root | Get-ItemProperty |
-        Where-Object { $_.DisplayName -eq 'OBS Live Helper' }
+        Where-Object { $_.DisplayName -match '^OBS Live Helper(?:$|\s)' -or $_.UninstallString -like '*OBS Live Helper*' }
     }
   })
+  foreach ($entry in $entries) {
+    Write-Host "Found registration: $($entry.DisplayName), $($entry.DisplayVersion), $($entry.UninstallString)"
+  }
   Assert-Equal $entries.Count 1 'Expected exactly one OBS Live Helper installation'
   return $entries[0]
 }
@@ -51,6 +55,7 @@ $old = Join-Path $env:RUNNER_TEMP 'OBS-Live-Helper-0.1.1.exe'
 Invoke-WebRequest -Uri 'https://github.com/coyotewolf/obs-live-helper/releases/download/v0.1.1/OBS.Live.Helper.Setup.0.1.1.exe' -OutFile $old -TimeoutSec 120
 Assert-Equal (Get-FileHash -LiteralPath $old -Algorithm SHA256).Hash '2b55ae26768c32090c9f0f22d65b7495fee4a312a53cb71b6ac14d0b312a1a6c' 'Previous released installer hash mismatch'
 Invoke-Installer $old
+Write-Host "Baseline executable exists at expected path: $(Test-Path -LiteralPath $exe)"
 $baseline = Get-AppRegistration
 $baselinePackage = Get-Content -LiteralPath (Join-Path $appRoot 'package.json') -Raw | ConvertFrom-Json
 Assert-Equal $baselinePackage.version '0.1.1' 'Wrong installed baseline'
@@ -69,7 +74,7 @@ Assert-Equal $installer.Count 1 'Expected exactly one Windows installer'
 Invoke-Installer $installer[0].FullName
 $updated = Get-AppRegistration
 Assert-Equal $updated.PSPath $baseline.PSPath 'Uninstall registration changed'
-Assert-Equal $updated.InstallLocation $baseline.InstallLocation 'Install location changed'
+Assert-Equal $updated.UninstallString $baseline.UninstallString 'Uninstall path or install scope changed'
 $package = Get-Content -LiteralPath (Join-Path $appRoot 'package.json') -Raw | ConvertFrom-Json
 $source = Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json
 Assert-Equal $package.version $source.version 'New version is not installed'
@@ -112,4 +117,7 @@ try {
   if (-not $app.HasExited) { taskkill.exe /PID $app.Id /T /F | Out-Null }
 }
 
+$sha256 = (Get-FileHash -LiteralPath $installer[0].FullName -Algorithm SHA256).Hash
+Write-Host "Installer SHA-256: $sha256"
+Set-Content -LiteralPath (Join-Path 'dist' 'SHA256.txt') -Value "$sha256  $($installer[0].Name)"
 Write-Host "Upgrade 0.1.1 -> $($source.version) verified: one installation, original shortcuts and data, dashboard reachable."
