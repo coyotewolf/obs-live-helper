@@ -99,6 +99,8 @@ Spotify 播放控制通常需要 Spotify Premium，並且必須先有正在播�
 
 ## 打包成真正的 Windows 安裝檔（.exe）
 
+打包工具需要 Node.js 22 或更新版本（GitHub Actions 使用 Node.js 22）。這是建立安裝檔的需求，不會改變已安裝應用程式內建的 Electron 執行環境。
+
 開發者要發行給一般使用者時，不要直接傳整包原始碼。請在 Windows 上執行：
 
 ```bat

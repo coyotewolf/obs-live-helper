@@ -29,6 +29,8 @@ Write-Title "OBS Live Helper EXE Builder"
 try {
   Ensure-Node
   $npm = Resolve-Npm
+  & node (Join-Path $Root "scripts/verify-build-node.js")
+  if ($LASTEXITCODE -ne 0) { throw "Please install Node.js 22 or newer before building the installer." }
   Write-Host "npm: $(& $npm --version)" -ForegroundColor Green
   Write-Title "Installing build dependencies"
   & $npm install --no-audit --no-fund

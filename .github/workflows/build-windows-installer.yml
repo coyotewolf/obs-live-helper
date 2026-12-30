@@ -19,6 +19,8 @@ jobs:
           cache: 'npm'
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Verify packaging toolchain
+        run: npm run test:build-toolchain
       - name: Build installer
         run: npm run dist
       - name: Upload installer artifact
