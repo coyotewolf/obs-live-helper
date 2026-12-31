@@ -62,3 +62,28 @@ test('builder and production dependency resolve to the reviewed cross-spawn rele
     assert.equal(result.stdout, 'ordinary path with spaces');
   }
 });
+
+test('builder config loaders resolve patched YAML and scoped glob without changing their interfaces', async () => {
+  const readConfig = require('read-config-file');
+  const fromConfigReader = createRequire(require.resolve('read-config-file'));
+  const fromTsConfig = createRequire(require.resolve('config-file-ts'));
+  assert.equal(fromConfigReader('js-yaml/package.json').version, '4.3.3');
+  assert.equal(fromTsConfig('glob/package.json').version, '15.0.14');
+  const lock = require('../package-lock.json');
+  for (const [name, entry] of Object.entries(lock.packages)) {
+    if (name.endsWith('/js-yaml') || name.endsWith('/config-file-ts/node_modules/glob')) assert.equal(entry.dev, true);
+  }
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'obs-builder-config-'));
+  try {
+    await fs.writeFile(path.join(dir, 'electron-builder.yml'), 'appId: com.obs-live-helper.test\nfiles:\n  - public/**/*\n');
+    const config = await readConfig.getConfig({ packageKey: 'build', configFilename: 'electron-builder', projectDir: dir, packageMetadata: null });
+    assert.deepEqual(config.result, { appId: 'com.obs-live-helper.test', files: ['public/**/*'] });
+    // config-file-ts specifically calls glob.glob.sync(pattern). Keep that API working.
+    await fs.writeFile(path.join(dir, 'fixture.ts'), 'export default { version: 1 };\n');
+    const glob = fromTsConfig('glob');
+    const pattern = path.join(dir, '*.ts').split(path.sep).join('/');
+    assert.deepEqual(glob.glob.sync(pattern).map(file => path.basename(file)), ['fixture.ts']);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

@@ -24,7 +24,7 @@
     "multer": "^2.0.2",
     "open": "^9.0.0",
     "qrcode": "^1.5.4",
-    "ws": "^8.18.0"
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "electron": "^31.7.7",
@@ -68,6 +68,10 @@
     "app-builder-lib@24.13.3": {
       "tar": "8.2.3"
     },
-    "cross-spawn": "7.1.2"
+    "cross-spawn": "7.1.2",
+    "js-yaml": "4.3.3",
+    "config-file-ts@0.2.6": {
+      "glob": "15.0.14"
+    }
   }
 }
